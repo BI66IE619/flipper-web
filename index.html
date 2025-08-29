@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Flipper Web Remote</title>
+<style>
+body {
+  font-family: monospace;
+  background: #1a1a1a;
+  color: #d4d4d4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+}
+input, select, button { padding: 8px; margin: 5px; }
+button { cursor: pointer; }
+#log {
+  background: black;
+  color: green;
+  padding: 10px;
+  height: 300px;
+  width: 100%;
+  max-width: 600px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+.button-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 600px;
+  margin-top: 10px;
+}
+.button-grid button {
+  flex: 1 1 45%;
+  background: #333;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+}
+.button-grid button:hover { background: #555; }
+#network-status { font-weight:bold; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<h1>🌐 Ultimate Flipper Zero Web Remote</h1>
+
+<!-- Connect Section -->
+<div>
+  <input type="text" id="ip" placeholder="ESP32 IP (e.g., 192.168.4.1)">
+  <button onclick="connect()">Connect</button>
+  <span id="status">❌ Disconnected</span>
+</div>
+
+<!-- Network Guidance -->
+<div id="network-status">Checking ESP32...</div>
+<button onclick="tryReconnect()">Reconnect</button>
+
+<!-- Command Input -->
+<div style="margin-top:10px;">
+  <input type="text" id="cmd" placeholder="Enter Flipper command">
+  <button onclick="sendCommand()">Send</button>
+</div>
+
+<!-- Prebuilt Buttons -->
+<div class="button-grid">
+  <button onclick="sendPre('help')">Help</button>
+  <button onclick="sendPre('version')">Version</button>
+  <button onclick="sendPre('storage list')">List Storage</button>
+  <button onclick="sendPre('gpio set 13 1')">GPIO 13 ON</button>
+  <button onclick="sendPre('gpio set 13 0')">GPIO 13 OFF</button>
+  <button onclick="sendPre('ir send')">IR Send</button>
+  <button onclick="sendPre('nfc read')">NFC Read</button>
+  <button onclick="sendPre('subghz tx')">SubGHz TX</button>
+</div>
+
+<!-- Log Console -->
+<pre id="log"></pre>
+
+<script>
+let ws;
+
+// Add messages to log
+function addLog(text) {
+  const log = document.getElementById('log');
+  log.textContent += text + '\n';
+  log.scrollTop = log.scrollHeight;
+}
+
+// Connect to ESP32
+function connect() {
+  const ip = document.getElementById('ip').value.trim();
+  if(!ip) return alert('Enter ESP32 IP!');
+  ws = new WebSocket(`ws://${ip}:80/`);
+  ws.onopen = () => {
+    addLog('✅ Connected to ESP32');
+    document.getElementById('status').textContent = '✅ Connected';
+    document.getElementById('network-status').textContent = 'Connected to ESP32 AP';
+  };
+  ws.onmessage = (msg) => addLog('📥 ' + msg.data);
+  ws.onclose = () => {
+    addLog('❌ Disconnected');
+    document.getElementById('status').textContent = '❌ Disconnected';
+    document.getElementById('network-status').textContent =
+      '⚠️ Cannot reach ESP32 — switch Chromebook Wi-Fi to ESP32 AP';
+  };
+  ws.onerror = () => addLog('⚠️ Connection error');
+}
+
+// Send command from input
+function sendCommand() {
+  const cmd = document.getElementById('cmd').value.trim();
+  if(!cmd || !ws) return;
+  ws.send(cmd);
+  addLog('➡️ ' + cmd);
+  document.getElementById('cmd').value = '';
+}
+
+// Send prebuilt command
+function sendPre(cmd) {
+  if(!ws) return alert('Connect first!');
+  ws.send(cmd);
+  addLog('➡️ ' + cmd);
+}
+
+// Check network / ESP32 AP reachability
+async function checkESP32() {
+  try {
+    const testWs = new WebSocket('ws://192.168.4.1:80/');
+    testWs.onopen = () => {
+      document.getElementById('network-status').textContent = '✅ ESP32 reachable';
+      testWs.close();
+    };
+    testWs.onerror = () => {
+      document.getElementById('network-status').textContent =
+        '⚠️ Cannot reach ESP32 — switch Chromebook Wi-Fi to ESP32 AP';
+    };
+  } catch(e) {
+    document.getElementById('network-status').textContent =
+      '⚠️ Cannot reach ESP32 — switch Chromebook Wi-Fi to ESP32 AP';
+  }
+}
+
+// Reconnect button
+function tryReconnect() {
+  checkESP32();
+}
+
+// Run network check on page load
+checkESP32();
+</script>
+
+</body>
+</html>
